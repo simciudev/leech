@@ -420,6 +420,15 @@ priv fn Session.show_in(mut s: Session, mut u: Ui, app: App, node: u32, path: st
     }
 }
 
+/// `h` and `l` move the way the arrow keys do.
+pub fn nav_key(k: Key) -> Key {
+    if k is .Char { code } {
+        if code == 'h' { return .Left }
+        if code == 'l' { return .Right }
+    }
+    k
+}
+
 priv fn look_around(mut u: Ui, mut s: Session, app: App, now: u64) -> Next
     needs { terminal.HostSys, std.os.Libc, std.os.ExitCleanup, leech.core.Win, std.tasks.Tasks, std.sys.Fs }
 {
@@ -437,7 +446,7 @@ priv fn look_around(mut u: Ui, mut s: Session, app: App, now: u64) -> Next
         u.begin()
         draw_analyze(mut u.screen.grid, look, s.rows, s.cursor, mut s.top)
         u.show()
-        let k = u.key(60_000)
+        let k = nav_key(u.key(60_000))
         if k is .Quit { return .Exit }
         if k is .None { continue }
         foot = ""

@@ -136,3 +136,10 @@ test "the last copy can't be ticked" {
     rows[0].ticked = true
     assert is_last_copy(rows, 1)
 }
+
+test "h and l move like the arrow keys" {
+    assert nav_key(.Char { code: 'h' }) is .Left
+    assert nav_key(.Char { code: 'l' }) is .Right
+    assert nav_key(.Char { code: 'j' }) is .Char { code: 'j' }
+    assert nav_key(.Up) is .Up
+}
