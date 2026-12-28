@@ -11,7 +11,11 @@ pub struct Mark {
 /// A rule's place on this PC. `inside` leaves the folder itself out.
 priv struct Known { path: str, inside: bool, mark: Mark }
 
-pub struct Marks { priv known: Vec<Known>, priv folders: std.Map<str, Option<Mark>> }
+pub struct Marks {
+    priv known: Vec<Known>,
+    priv folders: std.Map<str, Option<Mark>>,
+    priv excluded: std.Map<str, bool>,
+}
 
 pub fn Marks.new(p: Places) -> Marks needs { Win } {
     let known: Vec<Known> = []
@@ -27,7 +31,7 @@ pub fn Marks.new(p: Places) -> Marks needs { Win } {
             known.push(Known { path, inside, mark: Mark { label: if open { "${r.label}, open now" } else { r.label.clone() }, safe: r.ticked && !open } })
         }
     }
-    Marks { known, folders: std.Map.new<str, Option<Mark>>() }
+    Marks { known, folders: std.Map.new<str, Option<Mark>>(), excluded: project_exclusions(p) }
 }
 
 /// What this path is part of, when that is something an app or a build makes again.
@@ -43,17 +47,19 @@ priv fn Marks.folder(mut m: Marks, p: Places, path: str) -> Option<Mark> needs {
     if m.folders.lookup_str(path) is .Some(known) { return known }
     // The outermost answer wins: what is in a cache is that cache.
     let found = m.folder(p, parent_of(path))
-    if found is .None { found = made_again(p, path) }
+    if found is .None { found = made_again(p, m.excluded, path) }
     let _ = m.folders.put(path.clone(), found.clone())
     found
 }
 
-priv fn made_again(p: Places, path: str) -> Option<Mark> needs { Win } {
+priv fn made_again(p: Places, excluded: std.Map<str, bool>, path: str) -> Option<Mark> needs { Win } {
     let name = name_of(path)
-    if refusal(p, path) is .Some(_) { return .None }
     let app_data = is_within(path, p.local) || is_within(path, p.roaming)
     if app_data {
         if !is_chromium_cache(name) && name != "Cache" { return .None }
+    } else if !may_be_leftover(name) { return .None }
+    if refusal(p, path) is .Some(_) { return .None }
+    if app_data {
         let one = Seen { spot: Spot { path: parent_of(path), depth: 0, tag: 0 }, entries: list_dir(parent_of(path)) ?? [] }
         if !(one.has("Local State") || one.has("Preferences") || one.has("Code Cache")) { return .None }
         if name == "Cache" && !is_dir(join(path, "Cache_Data")) { return .None }
@@ -67,7 +73,7 @@ priv fn made_again(p: Places, path: str) -> Option<Mark> needs { Win } {
         }
         return .Some(Mark { label: "${app_name(p, path)} cache", safe: true })
     }
-    if !may_be_leftover(name) || in_installed_app(p, path) { return .None }
+    if in_installed_app(p, excluded, path) { return .None }
     let one = Seen { spot: Spot { path: parent_of(path), depth: 0, tag: 0 }, entries: list_dir(parent_of(path)) ?? [] }
     let .Some(l) = leftover(one, name, path) else { return .None }
     .Some(Mark { label: l.label, safe: l.ticked })
@@ -82,10 +88,10 @@ priv fn may_be_leftover(name: str) -> bool {
 }
 
 /// Whether purge would never look here: tools and apps keep packages they need in such places.
-priv fn in_installed_app(p: Places, path: str) -> bool {
+priv fn in_installed_app(p: Places, excluded: std.Map<str, bool>, path: str) -> bool {
     let at = parent_of(path)
     while at.len() > 3 && !same_path(at, p.home) {
-        if skip_in_projects(p, at, name_of(at)) { return true }
+        if skip_in_projects(excluded, at, name_of(at)) { return true }
         at = parent_of(at)
     }
     false

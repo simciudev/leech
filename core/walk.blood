@@ -68,7 +68,7 @@ pub fn Walk.step(mut w: Walk) -> bool needs { Win, std.tasks.Tasks } {
         try { batch.push(w.pending.pop()?) } catch { std.NotFound { .. } => break }
     }
     let started = std.perf.now_ns()
-    let lists = std.tasks.par_map_dynamic<Task, Option<Vec<Entry>>>(batch, 8) { t => list_dir(t.path) }
+    let lists = std.tasks.par_map_dynamic<Task, Option<Vec<Entry>>>(batch, 1) { t => list_dir(t.path) }
     w.batch = next_batch(w.batch, std.perf.now_ns() - started)
     let i: u64 = 0
     for listing in move lists {

@@ -34,6 +34,8 @@ It needs 64-bit Windows 10 or 11. The file is not signed, so SmartScreen may war
 
 In a list: space ticks, `a` all, `n` none, `g` the group, `/` finds, enter continues, esc goes back. When the output goes to a file or a pipe, Leech prints a plain list and never removes anything.
 
+Leech looks for projects up to six folders below each search root. Once it finds a project, it checks for builds up to nine levels below that same root. For deeper projects, use `leech projects` to list a closer starting folder.
+
 ## What keeps your files safe
 
 - Nothing goes before a question that says what is deleted for good and what goes to the Recycle Bin.
