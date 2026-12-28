@@ -29,6 +29,7 @@ pub struct Scan {
     priv walk: Walk,
     priv slots: Vec<Slot>,
     priv projects: Vec<Project>,
+    priv project_exclusions: std.Map<str, bool>,
     priv started: u64,
 }
 
@@ -42,6 +43,7 @@ pub fn Scan.start(mode: Mode, p: Places, purge_roots: Vec<str>) -> Scan needs { 
     let s = Scan {
         mode, items: [], open_apps: [], looked: 0, bytes: 0, small: 0, stopped: false, phase: .Finding,
         finder: Finder.new(), walk: Walk.new(false), slots: [], projects: [], started: now_ticks(),
+        project_exclusions: if mode == .Purge { project_exclusions(p) } else { std.Map.new<str, bool>() },
     }
     match mode {
         .Clean => {
@@ -298,6 +300,9 @@ priv fn project_leftovers(mut s: Scan, p: Places, one: Seen) needs { Win } {
             for h in expand(p, join(dir, ".git\\index")) { if h.entry.written > s.projects[at].newest { s.projects[at].newest = h.entry.written } }
         }
     }
+    // Keep looking for nested builds and recent activity once a project is found.
+    let limit: u32 = if project == NO_PARENT { 6 } else { 9 }
+    if project == NO_PARENT && one.spot.depth >= limit { return }
     for e in one.entries {
         if !e.dir || e.link { continue }
         let path = join(dir, e.name)
@@ -312,17 +317,24 @@ priv fn project_leftovers(mut s: Scan, p: Places, one: Seen) needs { Win } {
                 continue
             }
         }
-        if one.spot.depth < 9 && !skip_in_projects(p, path, e.name) { s.finder.add(path, one.spot.depth + 1, project) }
+        if one.spot.depth < limit && !skip_in_projects(s.project_exclusions, path, e.name) { s.finder.add(path, one.spot.depth + 1, project) }
     }
 }
 
-priv fn skip_in_projects(p: Places, path: str, name: str) -> bool {
+/// Exact folder matches for traversal only. Removal still checks the full path with refusal.
+priv fn project_exclusions(p: Places) -> std.Map<str, bool> {
+    let paths = std.Map.new<str, bool>()
+    for sealed in p.sealed { let _ = paths.put(std.text.lower(sealed), true) }
+    let _ = paths.put(std.text.lower(p.program_data), true)
+    paths
+}
+
+priv fn skip_in_projects(excluded: std.Map<str, bool>, path: str, name: str) -> bool {
     let names: Vec<str> = ["node_modules", "AppData", "steamapps", "SteamLibrary", "XboxGames", "Epic Games", "$$Recycle.Bin", "$$RECYCLE.BIN", "Windows", "Windows.old", "WindowsApps"]
     if name.starts_with(".") || name.starts_with("$$") || names.contains(name) { return true }
     // An installed Electron app carries its own packages and needs them.
     if path.ends_with("\\resources\\app") || name == "app.asar.unpacked" { return true }
-    for sealed in p.sealed { if same_path(path, sealed) { return true } }
-    same_path(path, p.program_data)
+    excluded.lookup_str(std.text.lower(path)) ?? false
 }
 
 // Installers

@@ -97,6 +97,32 @@ test "purge needs a project around the folder, and unticks recent work" {
     }
 }
 
+test "purge discovers projects through depth six and follows them through depth nine" {
+    provide { std.sys.Host, Win, std.tasks.PoolTasks } {
+        let t = std.r#test.TempDir.with_prefix("leech")?
+        defer t.close()?
+        let p = fake_places(real_temp(t))
+        let base = join(p.home, "a\\b\\c\\d\\e")
+        let project = join(base, "repo")
+        let deep = join(base, "other\\repo")
+        big(join(project, "a\\b\\c\\target\\output"))?
+        std.sys.write_text(join(project, "package.json"), "{}")?
+        std.sys.write_text(join(project, "a\\b\\c\\Cargo.toml"), "")?
+        big(join(deep, "node_modules\\x"))?
+        std.sys.write_text(join(deep, "package.json"), "{}")?
+        assert labels(run(.Purge, p, [p.home.clone()])) == ["Rust build"]
+        assert labels(run(.Purge, p, [deep.clone()])) == ["npm packages"]
+    }
+}
+
+test "project exclusions match whole paths regardless of case" {
+    let p = fake_places("C:\\test")
+    let paths = project_exclusions(p)
+    assert skip_in_projects(paths, "c:\\TEST\\windows", "windows")
+    assert skip_in_projects(paths, "c:\\TEST\\programdata", "programdata")
+    assert !skip_in_projects(paths, "c:\\TEST\\programdata2", "programdata2")
+}
+
 test "installers are told apart from other files" {
     for sure in ["Setup.msi", "obsidian-setup-1.8.exe", "node-v24-x64.msi", "App_1.0_x64.msixbundle", "VSCodeUserSetup-x64.exe"] { assert installer_kind(sure) == 2 }
     for maybe in ["windows.iso", "putty.exe", "rufus-x64.exe"] { assert installer_kind(maybe) == 1 }
